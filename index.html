@@ -104,12 +104,44 @@ function parseTag(text){
   var color=''; COLORS.forEach(function(c){if(!color&&String(text||'').indexOf(c)>=0)color=c;});
   return {itemCode:m?m[0]:'',color:color,size:size};
 }
+function invertedBlob(blob){
+  return new Promise(function(resolve,reject){
+    var img=new Image(), src=URL.createObjectURL(blob);
+    img.onload=function(){
+      try{
+        var c=document.createElement('canvas'); c.width=img.naturalWidth; c.height=img.naturalHeight;
+        var x=c.getContext('2d'); x.drawImage(img,0,0);
+        var d=x.getImageData(0,0,c.width,c.height), a=d.data;
+        for(var i=0;i<a.length;i+=4){
+          var g=255-(0.299*a[i]+0.587*a[i+1]+0.114*a[i+2]);
+          a[i]=a[i+1]=a[i+2]=g;
+        }
+        x.putImageData(d,0,0); URL.revokeObjectURL(src);
+        c.toBlob(function(b){b?resolve(b):reject(new Error('invert'))},'image/jpeg',0.92);
+      }catch(e){URL.revokeObjectURL(src);reject(e);}
+    };
+    img.onerror=function(){URL.revokeObjectURL(src);reject(new Error('image'));};
+    img.src=src;
+  });
+}
 function pump(){
   if(busy||!queue.length)return; busy=true;
   var blob=queue.shift(), url='';
   try{url=URL.createObjectURL(blob)}catch(e){}
   Tesseract.recognize(blob,'eng+jpn').then(function(r){
-    var p=parseTag(r.data.text||''); addRecord(p,url);
+    var p=parseTag(r.data.text||'');
+    if(p.itemCode)return p;
+    // 黒地に白文字のタグは、白黒を反転して読み直す
+    return invertedBlob(blob).then(function(inv){
+      return Tesseract.recognize(inv,'eng+jpn');
+    }).then(function(r2){
+      var p2=parseTag(r2.data.text||'');
+      if(!p2.color)p2.color=p.color;
+      if(!p2.size)p2.size=p.size;
+      return p2;
+    }).catch(function(){return p;});
+  }).then(function(p){
+    addRecord(p,url);
     msg(p.itemCode?('品番 '+p.itemCode+' を貯めました'):'品番が読めませんでした。下で直してください');
   }).catch(function(){addRecord({itemCode:'',color:'',size:''},url);msg('読み取れませんでした。下で入れてください')})
   .then(function(){busy=false;pump();});
