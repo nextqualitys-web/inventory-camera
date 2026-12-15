@@ -20,6 +20,10 @@
   video{width:100%;max-height:42vh;object-fit:contain;border-radius:16px;background:#000}
   .row{display:flex;gap:8px}.row>*{flex:1}.thumb{width:84px;height:84px;object-fit:cover;border-radius:10px;float:right;margin:0 0 8px 8px}
   .amount{font-size:24px;font-weight:bold}
+  #confirmBox{position:fixed;inset:0;z-index:30;background:rgba(0,0,0,.88);overflow:auto;padding:16px;box-sizing:border-box}
+  #confirmBox .sheet{background:#1c1c1c;border-radius:16px;padding:16px;max-width:760px;margin:0 auto}
+  #confirmList .line{border-bottom:1px solid #444;padding:10px 0;line-height:1.5;word-break:break-all}
+  #confirmItems{margin-top:16px;line-height:1.7}
 </style>
 </head>
 <body>
@@ -48,6 +52,15 @@
 <div class="row"><button id="csv">CSVを保存</button><button id="copy">貼り付け用コピー</button></div>
 <input id="files" type="file" accept="image/*" multiple hidden>
 <button id="pick">写真をまとめて選ぶ（予備）</button>
+<div id="confirmBox" style="display:none">
+  <div class="sheet">
+    <h1>記入前の確認一覧</h1>
+    <div id="confirmList"></div>
+    <div id="confirmItems"></div>
+    <button class="big" id="confirmSend">この内容で記入する</button>
+    <button class="next" id="confirmBack">戻って直す</button>
+  </div>
+</div>
 <script>
 var ENDPOINT = 'https://script.google.com/macros/s/AKfycbx5Eqb831PUy_xKpMtJlalpKXAvtfl3kMeu371hxgFbJ5eZvvlrlavUZFYgI8OF-pUuTA/exec';
 var records=[], stream=null, queue=[], busy=false, photos={};
@@ -169,8 +182,44 @@ function searchCost(rec){
     if(res&&res.ok&&res.result){rec.name=res.result.name||rec.name;rec.supplier=res.result.supplier||rec.supplier;if(res.result.cost)rec.cost=res.result.cost;render();}
   },function(){});
 }
+var pendingSend=null;
 function send(override,done){
   if(!records.length){msg('貯めている記録がありません');if(done)done(true);return;}
+  pendingSend={override:override||{},done:done};
+  showConfirm(pendingSend.override);
+}
+function showConfirm(o){
+  var t=totals(), html='';
+  records.forEach(function(r,i){
+    html+='<div class="line"><b>'+(i+1)+'</b> 品番 '+esc(r.itemCode||'未入力')
+      +'／色 '+esc(r.color||'―')+'／サイズ '+esc(r.size||'―')
+      +'<br>'+esc(r.name||'')+' '+esc(r.supplier||'')
+      +'<br>数量 '+esc(r.quantity)+'／コスト '+(r.cost===''||r.cost==null?'未確認':'¥'+Number(r.cost).toLocaleString())
+      +'／金額 ¥'+(((Number(r.quantity)||0)*(Number(r.cost)||0)).toLocaleString())+'</div>';
+  });
+  el('confirmList').innerHTML=html;
+  el('confirmItems').innerHTML='<b>記入項目</b><br>'
+    +'シーズン：'+esc(el('season').value)+'<br>'
+    +'店：'+esc(o.store||el('store').value)+'<br>'
+    +'場所：'+esc(o.place!==undefined?o.place:el('place').value)+'<br>'
+    +'シート名：'+esc(o.sheetName||el('sheetName').value)+'<br>'
+    +'日付：'+esc(el('date').value)+'<br>'
+    +'品番数：'+records.length+'／合計 '+t.q+'点／合計金額 ¥'+t.a.toLocaleString();
+  el('confirmBox').style.display='block';
+  el('confirmBox').scrollTop=0;
+}
+el('confirmBack').onclick=function(){
+  el('confirmBox').style.display='none';
+  if(pendingSend&&pendingSend.done)pendingSend.done(false);
+  pendingSend=null; msg('記入を止めました。直してから、もう一度記入してください');
+};
+el('confirmSend').onclick=function(){
+  el('confirmBox').style.display='none';
+  if(!pendingSend)return;
+  var p=pendingSend; pendingSend=null;
+  doSend(p.override,p.done);
+};
+function doSend(override,done){
   var o=override||{};
   msg('シートへ記入中…');
   callServer({action:'write',pin:pin(),store:o.store||el('store').value,season:el('season').value,
