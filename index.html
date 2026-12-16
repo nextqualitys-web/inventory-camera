@@ -117,9 +117,7 @@ function parseTag(text){
     .replace(/([A-Z])\s*-\s*(\d)/g,'$1-$2')
     .replace(/([A-Z])\s+(\d{3,5})\b/g,'$1-$2');
   var m=t.match(/[A-Z]{1,3}\d{1,3}-\d{2,5}|[A-Z]{1,3}-?\d{3,5}|\d{6,7}/);
-  var size=(t.match(/\b(SS|S|M|L|LL|3L|4L|F|FREE)\b/)||[])[1]||'';
-  var color=''; COLORS.forEach(function(c){if(!color&&String(text||'').indexOf(c)>=0)color=c;});
-  return {itemCode:m?m[0]:'',color:color,size:size};
+  return {itemCode:m?m[0]:'',color:'',size:''};
 }
 function variantBlob(blob,mode,crop){
   return new Promise(function(resolve,reject){
@@ -226,7 +224,6 @@ function showConfirm(o){
   var t=totals(), html='';
   records.forEach(function(r,i){
     html+='<div class="line"><b>'+(i+1)+'</b> 品番 '+esc(r.itemCode||'未入力')
-      +'／色 '+esc(r.color||'―')+'／サイズ '+esc(r.size||'―')
       +'<br>'+esc(r.name||'')+' '+esc(r.supplier||'')
       +'<br>数量 '+esc(r.quantity)+'／コスト '+(r.cost===''||r.cost==null?'未確認':'¥'+Number(r.cost).toLocaleString())
       +'／金額 ¥'+(((Number(r.quantity)||0)*(Number(r.cost)||0)).toLocaleString())+'</div>';
@@ -276,7 +273,7 @@ el('nextSheet').onclick=function(){
   if(records.length)send(null,function(ok){if(ok)go();}); else go();
 };
 function totals(){var q=0,a=0;records.forEach(function(r){q+=Number(r.quantity)||0;a+=(Number(r.quantity)||0)*(Number(r.cost)||0)});return{q:q,a:a}}
-function render(){records.forEach(function(r){if(r.name&&CATEGORIES.indexOf(r.name)<0)r.name='';});save();heading();
+function render(){records.forEach(function(r){r.color='';r.size='';if(r.name&&CATEGORIES.indexOf(r.name)<0)r.name='';});save();heading();
   var t=totals();
   el('count').innerHTML='貯め中 '+records.length+'/24品番（このページ '+records.length+'/26品番）<br>合計 '+t.q+'点・¥'+t.a.toLocaleString();
   var f=el('filter').value.trim(), list=el('list'); list.innerHTML='';
@@ -288,7 +285,6 @@ function render(){records.forEach(function(r){if(r.name&&CATEGORIES.indexOf(r.na
       +'品名<select data-i="'+i+'" data-k="name"><option value="">品名を選ぶ</option>'
       +CATEGORIES.map(function(c){return '<option value="'+c+'"'+(r.name===c?' selected':'')+'>'+c+'</option>';}).join('')
       +'</select>'
-      +'<div class="row"><div>色<input value="'+esc(r.color)+'" data-i="'+i+'" data-k="color"></div><div>サイズ<input value="'+esc(r.size)+'" data-i="'+i+'" data-k="size"></div></div>'
       +'仕入先<input value="'+esc(r.supplier)+'" data-i="'+i+'" data-k="supplier">'
       +'数量 <button class="qty" data-dec="'+i+'">−</button> <input style="width:90px;display:inline" type="number" value="'+r.quantity+'" data-i="'+i+'" data-k="quantity"> <button class="qty" data-inc="'+i+'">＋</button>'
       +'コスト<input type="number" value="'+esc(r.cost)+'" placeholder="未確認" data-i="'+i+'" data-k="cost">'
